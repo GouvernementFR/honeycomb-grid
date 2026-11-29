@@ -108,6 +108,168 @@ Avec React / react-dsfr :
   onNavigate={(href) => router.push(href)} />
 ```
 
+### Options
+
+Toutes les options se passent au constructeur, `new HoneycombGrid(conteneur, options)`, et
+peuvent être modifiées ensuite avec `grid.setOptions({ … })`, qui redessine la grille. Une
+option inconnue est ignorée avec un avertissement dans la console. Les valeurs numériques
+hors bornes sont ramenées dans les bornes.
+
+#### Taille et disposition
+
+| Option | Défaut | Rôle |
+| --- | --- | --- |
+| `count` | `0`, ou `cells.length` si `cells` est fourni | Nombre d’alvéoles. S’il dépasse le nombre de cellules fournies, les alvéoles en trop sont vides (ton par défaut, nom « Cellule n »). |
+| `ratio` | `1` | Rapport **largeur / hauteur** souhaité pour la grille : `1` donne une grille à peu près carrée, `2` deux fois plus large que haute, `0.5` deux fois plus haute que large. Il sert à choisir le nombre de colonnes. Bornes : 0,05 à 50. |
+| `maxColumns` | `null` (sans limite) | Nombre maximal de colonnes. Prioritaire sur `maxRows` s’ils sont incompatibles. |
+| `maxRows` | `null` (sans limite) | Nombre maximal de lignes, respecté tant qu’il est compatible avec `maxColumns`. |
+| `cellWidth` | `null` | **Largeur d’une alvéole** en pixels, d’un bord plat à l’autre, hors espacement. C’est la façon la plus simple de régler la taille. Prioritaire sur `cellRadius`. Bornes : 6 à 600. |
+| `cellRadius` | `28` | Autre façon de régler la taille : rayon en pixels, du centre à un sommet, espacement compris. Ignoré si `cellWidth` est fourni. |
+| `gap` | `4` | Espace entre deux alvéoles voisines, en pixels. |
+| `responsive` | `true` | `true` : la grille occupe toute la largeur du conteneur, sans dépasser sa taille naturelle, et réduit ses alvéoles si la place manque. `false` : taille fixe en pixels. |
+| `minCellWidth` | `40` | Avec `responsive: true`, largeur affichée minimale d’une alvéole. En dessous, la grille passe à la ligne (moins de colonnes) au lieu de réduire encore. Garantit la lisibilité au zoom et sur mobile. `0` désactive ce passage à la ligne. |
+| `wrapToContainer` | `false` | Avec `responsive: false` et sans `maxColumns` : limite le nombre de colonnes à la largeur du conteneur, pour passer à la ligne au lieu d’afficher un ascenseur horizontal. |
+| `maxCount` | `5000` | Nombre maximal d’alvéoles, plafonné à 20 000 : protège contre un gel du navigateur avec des données démesurées. |
+
+Exemple : des alvéoles de 48 px, une grille deux fois plus large que haute, 20 colonnes au plus.
+
+```js
+new HoneycombGrid('#zone', { cells, cellWidth: 48, gap: 4, ratio: 2, maxColumns: 20 });
+```
+
+#### Apparence
+
+| Option | Défaut | Rôle |
+| --- | --- | --- |
+| `defaultTone` | `'grey'` | Ton DSFR des alvéoles sans `tone`, `fill` ni `textColor` (voir « Couleurs »). |
+| `defaultFill` | `null` | Remplace le fond du ton par défaut. |
+| `defaultTextColor` | `null` | Remplace la couleur du texte du ton par défaut. |
+| `borderColor` | `'text'` | Couleur du contour : `'text'` reprend la couleur du texte de chaque alvéole (recommandé, contraste d’au moins 3:1), sinon une couleur commune, par exemple `'var(--border-plain-blue-france)'`. |
+| `borderWidth` | `1` | Épaisseur du contour, en pixels. |
+| `symbols` | `true` | Affiche le pictogramme de chaque ton (✓ ✕ ! i –). `false` les retire : veillez alors à ce que le libellé suffise. |
+| `fontSize` | `null` (automatique) | Taille du libellé en pixels. Par défaut, elle s’adapte à la taille de l’alvéole et à la longueur du texte. |
+| `fontFamily` | `null` (police de la page) | Police du libellé. Par défaut, celle de la page (Marianne avec le DSFR). |
+| `fontWeight` | `700` | Graisse du libellé (100 à 900). |
+| `highlight` | voir ci-dessous | Effet de mise en évidence au survol. |
+
+Options de `highlight`, à passer sous forme d’objet, par exemple `highlight: { scale: 1.3, dimOthers: false }` :
+
+| Option | Défaut | Rôle |
+| --- | --- | --- |
+| `scale` | `1.18` | Agrandissement de l’alvéole mise en évidence (1 à 2). |
+| `hoverFill` | `false` | `true` : fond « survol » du ton DSFR (`--background-contrast-<ton>-hover`). |
+| `brightness` | `1` | Éclaircissement du fond (`1` = aucun, 0,5 à 2). |
+| `shadow` | ombre du DSFR | Couleur de l’ombre portée, ou `false` pour aucune ombre. |
+| `borderWidth` | `null` (2 × `borderWidth`) | Épaisseur du contour de l’alvéole mise en évidence. |
+| `dimOthers` | `0.55` | Opacité du fond des autres alvéoles ; le texte et le contour gardent leur contraste. `false` : aucun estompage. |
+| `duration` | `140` | Durée des transitions, en millisecondes (0 à 2000). |
+
+#### Infobulle et interaction
+
+| Option | Défaut | Rôle |
+| --- | --- | --- |
+| `tooltip` | `true` | `true` : infobulle au survol, au style du DSFR. `'native'` : infobulle du navigateur (`<title>`). `false` : aucune. |
+| `tooltipContent` | `null` | Fonction `(cell, index) => texte ou nœud DOM` qui construit l’infobulle. Par défaut : `cell.tooltip`, sinon `cell.title`, sinon le libellé. Ne construisez jamais le nœud avec `innerHTML` à partir de données non maîtrisées. |
+| `interaction` | `'auto'` | `'auto'` : choisi à chaque geste selon le pointeur. `'hover'` : survol = mise en évidence, clic = ouverture, partout. `'tap'` : 1er toucher = mise en évidence, 2e = ouverture, partout. |
+
+#### Liens
+
+| Option | Défaut | Rôle |
+| --- | --- | --- |
+| `href` | `null` | Fonction `(cell, index) => URL` qui calcule le lien de chaque alvéole. `cell.href` est prioritaire. |
+| `linkTarget` | `null` | Cible des liens, par exemple `'_blank'` : la mention « (nouvelle fenêtre) » est alors ajoutée au nom accessible. |
+| `allowedProtocols` | `['http:', 'https:']` | Protocoles autorisés pour les liens absolus. Les liens relatifs sont toujours admis ; `javascript:`, `data:`, `vbscript:`, `blob:` et `file:` sont toujours refusés. |
+| `allowedOrigins` | `['self']` | Origines autorisées : `'self'` (le site lui-même) et/ou des origines complètes comme `'https://ci.exemple.gouv.fr'`. `null` : toutes. Un lien refusé n’est pas posé et un avertissement s’affiche dans la console. |
+
+#### Accessibilité
+
+| Option | Défaut | Rôle |
+| --- | --- | --- |
+| `ariaLabel` | `'Matrice de résultats'` | Nom accessible de la grille, lu par les lecteurs d’écran. À adapter à chaque grille. |
+| `describedBy` | `null` | Identifiant(s) d’éléments qui décrivent la grille, par exemple la légende ou le tableau alternatif. |
+| `keyboardHint` | consigne en français | Consigne de navigation au clavier lue par les lecteurs d’écran. `false` la retire. |
+| `toneLabels` | succès, échec, avertissement, information | Statut ajouté au nom accessible selon le ton (« 12, échec ») quand la cellule n’a pas de `title`. `cell.status` est prioritaire. |
+
+#### Politique de sécurité de contenu (CSP)
+
+| Option | Défaut | Rôle |
+| --- | --- | --- |
+| `injectStyles` | `true` | `true` : la librairie injecte sa feuille de style. `false` : la page charge elle-même `honeycomb-grid.css`, ce qu’exige une CSP sans nonce. |
+| `cspNonce` | `null` | Nonce CSP de la feuille injectée. `HoneycombGrid.cspNonce = '…'` le fixe pour toutes les grilles. |
+
+### Données d’une cellule
+
+Chaque élément de `cells` décrit une alvéole. Tous les champs sont facultatifs.
+
+| Champ | Rôle |
+| --- | --- |
+| `label` | Libellé affiché (40 caractères au plus). |
+| `tone` | Ton DSFR : `success`, `error`, `warning`, `info`, `grey` ou un ton illustratif (voir « Couleurs »). |
+| `fill`, `fillHover`, `textColor` | Couleurs propres à l’alvéole, prioritaires sur le ton. |
+| `symbol` | Pictogramme imposé : `check`, `cross`, `warning`, `info`, `dash` ou `none`. |
+| `title` | Nom accessible complet, prioritaire sur « libellé, statut ». |
+| `status` | Statut ajouté au nom accessible, prioritaire sur `toneLabels`. |
+| `tooltip` | Texte de l’infobulle (500 caractères au plus). |
+| `href` | Lien, filtré par `allowedProtocols` et `allowedOrigins`. |
+| `data` | Données libres de l’application, transmises aux écouteurs. |
+
+### Méthodes, propriétés et événements
+
+| Méthode | Rôle |
+| --- | --- |
+| `setOptions(options)` | Modifie une ou plusieurs options, puis redessine. |
+| `setCount(n)` | Change le nombre d’alvéoles. |
+| `setCells(cells)` | Remplace les données sans changer le nombre d’alvéoles. |
+| `setCell(index, champs)` | Modifie une seule alvéole. |
+| `getCell(index)` | Copie des données d’une alvéole, telles que fournies (`href` non filtré). |
+| `focus(index)` | Donne le focus clavier à une alvéole, par exemple au retour d’une page de détail. |
+| `highlight(index)`, `clearHighlight()` | Met en évidence une alvéole par programme, sans événement ni infobulle. |
+| `on(type, fonction)` | S’abonne à un événement ; renvoie une fonction de désabonnement. |
+| `syncWith(…grilles)`, `HoneycombGrid.sync(…grilles)` | Synchronise le survol (voir ci-dessous). |
+| `render()` | Redessine la grille. |
+| `destroy()` | Retire la grille, son infobulle et tous ses écouteurs. |
+
+Propriétés en lecture : `count`, `columns`, `rows`, `activeIndex` (alvéole mise en évidence ou
+`null`), `cellWidth` (largeur d’une alvéole à l’échelle 1), `container` et `svg`.
+
+| Événement | Quand | Arguments |
+| --- | --- | --- |
+| `hover` | Survol, premier toucher ou focus clavier ; `null` en sortie | `(index, cell)` |
+| `select` | Premier toucher sur écran tactile | `(index, cell, event)` |
+| `open` | Clic souris, deuxième toucher, Entrée ou Espace | `(index, cell, event)` ; `event.preventDefault()` empêche de suivre le lien |
+
+Les écouteurs se déclarent avec `grid.on('open', …)` ou au constructeur (`onOpen`, `onSelect`,
+`onHover`). Ils reçoivent une copie de la cellule dont `href` est le lien **filtré**, absent s’il
+a été refusé. Pour un routeur d’application :
+
+```js
+grid.on('open', (index, cell, event) => {
+  if (cell.href) { event.preventDefault(); router.push(cell.href); }
+});
+```
+
+Fonctions et constantes exportées : `dsfrTone(ton)`, `safeColor(valeur)`,
+`safeHref(url, protocoles, origines)`, `computeLayout(nombre, { ratio, maxColumns, maxRows })`,
+`DSFR_TONES` (et `DSFR_SYSTEM_TONES`, `DSFR_ILLUSTRATIVE_TONES`), `SYMBOLS`, `TONE_SYMBOL` et
+`HONEYCOMB_CSS`.
+
+### Composant React
+
+`<Honeycomb>` ([src/Honeycomb.tsx](src/Honeycomb.tsx)) accepte toutes les options ci-dessus en
+props, sauf `tooltipContent`, plus :
+
+| Prop | Rôle |
+| --- | --- |
+| `cells` | Données des alvéoles (obligatoire). Mémoïsez-les (`useMemo`) pour éviter de redessiner. |
+| `syncGroup` | Les composants portant le même nom ont un survol synchronisé. |
+| `onNavigate(href, cell, index)` | Navigation applicative (`router.push`…) au lieu d’un rechargement. Ctrl/Cmd/Maj + clic et clic molette ouvrent toujours un nouvel onglet. |
+| `renderTooltip(cell, index)` | Contenu React de l’infobulle (composants react-dsfr acceptés). |
+| `onOpen`, `onSelect`, `onHover` | Écouteurs des événements. |
+| `gridRef(grid)` | Accès à l’instance (`focus`, `highlight`…). |
+| `className`, `style` | Classe et style du conteneur. |
+
+Le composant fonctionne en rendu serveur (Next.js) : la grille n’est créée qu’au montage.
+
 ### Synchroniser deux graphiques
 
 Deux graphiques synchronisés se répondent : survoler (ou toucher, ou atteindre au clavier)
@@ -240,7 +402,7 @@ make test-browser  # tests navigateur, tous les projets (ou PROJECT=chromium|fir
 | Sécurité | CodeQL (`.github/workflows/codeql.yml`) | Analyse de sécurité du code (`security-extended`), résultats dans l’onglet *Security* de GitHub |
 | Types | TypeScript (`tsconfig.json`) | `honeycomb-grid.d.ts`, le composant React et l’application React de test compilent en mode strict |
 | Distribution | `make check` | `dist/` et `docs/` correspondent à `src/` |
-| Unitaires | `node --test` (`tests/unit/`) | Calcul de la disposition, filtre des couleurs (y compris ReDoS), jetons DSFR, mêmes exports et mêmes options entre le code, les types et la version standalone |
+| Unitaires | `node --test` (`tests/unit/`) | Calcul de la disposition, filtre des couleurs (y compris ReDoS), jetons DSFR, mêmes exports et mêmes options entre le code, les types et la version standalone, toutes les options, champs, méthodes et props React documentés dans ce README |
 | Librairie | Playwright (`tests/browser/library.spec.js`) | Rendu et disposition (`cellWidth`, `wrapToContainer`, 320 px), noms accessibles, tabulation et anneau de focus, clavier, survol et infobulle (WCAG 1.4.13), estompage, toucher, groupes de synchronisation, liens (dont un test différentiel de 4 000 variantes comparées à la résolution du navigateur), couleurs sans requête réseau, texte jamais inséré comme HTML, pollution de prototype, DOM clobbering, types exotiques |
 | CSP | Playwright (`tests/browser/csp.spec.js`) | Politiques envoyées en en-tête HTTP : nonce, feuille externe sans nonce, Trusted Types ; aucune violation, et blocage effectif si le nonce manque |
 | React | Playwright + esbuild (`tests/browser/react.spec.js`, `tests/react/`) | Application react-dsfr sous CSP et Trusted Types : mode strict, `syncGroup`, `onNavigate`, thème sombre, données hostiles, démontage, rendu serveur sans aucune donnée dans le HTML |
