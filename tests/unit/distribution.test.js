@@ -73,3 +73,35 @@ test('le tableau « Versions utilisées » du README est à jour', async () => {
   const embedded = /DSFR v([0-9.]+)/.exec(await read('node_modules/@codegouvfr/react-dsfr/dsfr/dsfr.css'))?.[1];
   assert.equal(row('DSFR embarqué par react-dsfr'), embedded, 'DSFR embarqué par react-dsfr');
 });
+
+// La référence du README (« Options », « Données d'une cellule », « Méthodes… », « Composant React »)
+// doit citer tout ce que la librairie expose : une option ajoutée sans documentation fait échouer le test.
+test('le README documente toutes les options, champs, méthodes et props', async () => {
+  const readme = await read('README.md');
+  const js = await read('src/honeycomb-grid.js');
+  const dts = await read('src/honeycomb-grid.d.ts');
+  const tsx = await read('src/Honeycomb.tsx');
+  const section = (title) => {
+    const start = readme.indexOf(`\n### ${title}\n`);
+    assert.ok(start >= 0, `section « ${title} » absente du README`);
+    const next = readme.indexOf('\n### ', start + 5);
+    return readme.slice(start, next < 0 ? undefined : next);
+  };
+  const keys = (re, text) => [...new Set([...(re.exec(text)?.[1] ?? '').matchAll(/^\s{2}([a-zA-Z]+)\??:/gm)].map((m) => m[1]))];
+  // `nom`, `nom(…)` ou `Classe.nom(…)`
+  const cited = (text, name) => new RegExp(`[\`.]${name}[\`(]`).test(text);
+  const check = (names, text, what) => {
+    assert.ok(names.length > 0, `${what} : aucune entrée lue dans le code`);
+    const missing = names.filter((n) => !cited(text, n));
+    assert.deepEqual(missing, [], `${what} non documentés dans le README`);
+  };
+
+  const options = section('Options');
+  check(keys(/const DEFAULTS = \{([\s\S]*?)\n\};/, js), options, 'options');
+  check(keys(/const HIGHLIGHT_DEFAULTS = \{([\s\S]*?)\n\};/, js), options, 'options de highlight');
+  check(keys(/interface HoneycombCell<[^>]*> \{([\s\S]*?)\n\}/, dts), section('Données d’une cellule'), 'champs de cellule');
+  const methods = [...(/declare class HoneycombGrid<[^>]*> \{([\s\S]*?)\n\}/.exec(dts)?.[1] ?? '')
+    .matchAll(/^ {2}(?:static )?([a-zA-Z]+)\(/gm)].map((m) => m[1]).filter((m) => m !== 'constructor');
+  check(methods, section('Méthodes, propriétés et événements'), 'méthodes');
+  check(keys(/HoneycombProps<[^>]*> = [^{]*\{([\s\S]*?)\n\};/, tsx), section('Composant React'), 'props React');
+});
