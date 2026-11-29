@@ -101,7 +101,7 @@ test('le README documente toutes les options, champs, méthodes et props', async
   check(keys(/const HIGHLIGHT_DEFAULTS = \{([\s\S]*?)\n\};/, js), options, 'options de highlight');
   check(keys(/interface HoneycombCell<[^>]*> \{([\s\S]*?)\n\}/, dts), section('Données d’une cellule'), 'champs de cellule');
   const methods = [...(/declare class HoneycombGrid<[^>]*> \{([\s\S]*?)\n\}/.exec(dts)?.[1] ?? '')
-    .matchAll(/^\s{2}(?:static\s+)?([a-zA-Z]+)\(/gm)].map((m) => m[1]).filter((m) => m !== 'constructor');
+    .matchAll(/^ {2}(?:static )?([a-zA-Z]+)\(/gm)].map((m) => m[1]).filter((m) => m !== 'constructor');
   check(methods, section('Méthodes, propriétés et événements'), 'méthodes');
   check(keys(/HoneycombProps<[^>]*> = [^{]*\{([\s\S]*?)\n\};/, tsx), section('Composant React'), 'props React');
 });
