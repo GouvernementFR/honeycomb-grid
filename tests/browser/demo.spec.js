@@ -8,11 +8,15 @@ import AxeBuilder from '@axe-core/playwright';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { readFile } from 'node:fs/promises';
+import { settle } from './helpers.js';
 
 const DEMO = '/docs/index.html';
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
-const axe = async (page) => (await new AxeBuilder({ page }).withTags(WCAG).analyze())
-  .violations.map((v) => `${v.id} : ${v.help} (${v.nodes.length})`);
+// analyse une fois les transitions terminées : un contraste mesuré pendant un fondu est faux
+const axe = async (page) => {
+  await settle(page);
+  return (await new AxeBuilder({ page }).withTags(WCAG).analyze()).violations.map((v) => `${v.id} : ${v.help} (${v.nodes.length})`);
+};
 
 /** Sert le DSFR depuis DSFR_LOCAL_DIST au lieu du CDN, pour tester sans réseau. */
 async function routeDsfrCdn(page) {

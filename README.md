@@ -21,6 +21,7 @@ et sans dépendance. Utilisable en JavaScript natif ou avec React / [react-dsfr]
 | `scripts/` | Génération de `dist/` et mise à jour du DSFR, appelés par le `Makefile` |
 | `tests/` | Tests unitaires (Node), navigateur (Playwright) et application React de test, voir « Tests et qualité » |
 | `.github/` | Intégration continue et CodeQL (GitHub Actions), Dependabot, modèle de pull request |
+| `SECURITY.md` | Politique de sécurité : comment signaler une faille |
 
 `dist/` et les copies `docs/honeycomb-grid.standalone.js` et `docs/honeycomb-grid.css` sont
 **générés** : ne les modifiez pas à la main. Après une modification de `src/` :
@@ -269,6 +270,11 @@ DSFR_LOCAL_DIST=/chemin/vers/@gouvfr/dsfr/dist make test-browser
 Les tests automatiques ne remplacent pas un audit RGAA : axe-core détecte une partie seulement
 des critères.
 
+## Signaler une faille
+
+Voir la [politique de sécurité](SECURITY.md) : signalement privé par l’onglet **Security** du
+dépôt, jamais par un ticket public.
+
 ## Sécurité de la démo
 
 - **Aucun script ni style en ligne** : `index.html` charge `honeycomb-grid.standalone.js`, `demo.js`,
@@ -302,8 +308,7 @@ de la CSP.
 
 ## Points d’attention
 
-- L’usage du DSFR et de la police Marianne est réservé aux sites de l’État : vérifiez que la
-  publication de la démo sur `github.io` est conforme à votre cadre.
+- L’usage du DSFR et de la police Marianne est réservé aux sites de l’État.
 - Chromium, Firefox et WebKit sont testés en CI ; Safari sur un vrai iPhone ou Mac et les lecteurs
   d’écran (NVDA, VoiceOver) restent à vérifier à la main.
 

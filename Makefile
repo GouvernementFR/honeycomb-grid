@@ -31,7 +31,7 @@ typecheck: ## Vérifie les types TypeScript (honeycomb-grid.d.ts, Honeycomb.tsx)
 	npx tsc -p tsconfig.json
 
 test-unit: ## Tests unitaires (Node, sans navigateur)
-	$(NODE) --test tests/unit/
+	$(NODE) --test 'tests/unit/*.test.js'
 
 test-browser: build ## Tests navigateur Playwright (PROJECT=chromium|firefox|webkit|mobile, tous par défaut)
 	npx playwright test $(if $(PROJECT),--project="$$PROJECT")

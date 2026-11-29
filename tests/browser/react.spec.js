@@ -2,6 +2,7 @@
 // tests/global-setup.js), servie sous CSP stricte avec Trusted Types.
 import { test, expect } from '@playwright/test';
 import { createRequire } from 'node:module';
+import { settle } from './helpers.js';
 
 const require = createRequire(import.meta.url);
 
@@ -22,10 +23,12 @@ test.describe('composant React (react-dsfr)', () => {
     await expect(page.locator('#c .hc-cell.hc-active')).toHaveCount(0); // autre groupe
     await expect(page.locator('.hc-tooltip.hc-show .fr-badge--error')).toHaveText(/Test 4/i);
     const fill = () => page.evaluate(() => getComputedStyle(document.querySelector('#a .hc-hex')).getPropertyValue('fill'));
-    const before = await fill();
     await page.mouse.move(1, 1);
+    await settle(page);
+    const before = await fill();
     await page.click('#dark');
     await expect(page.locator('html')).toHaveAttribute('data-fr-theme', 'dark');
+    await settle(page); // les alvéoles changent de couleur par une transition
     expect(await fill()).not.toBe(before);
   });
 
