@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="fr">
+<head><meta charset="utf-8"><title>Banc de test — CSP sans nonce, feuille externe</title><link rel="stylesheet" href="/dist/honeycomb-grid.css"></head>
+<body>
+<main><div id="a"></div><div id="b"></div></main>
+<script type="module" nonce="test123">
+  import * as lib from '/dist/honeycomb-grid.js';
+  window.lib = lib;
+  window.libReady = true;
+</script>
+</body>
+</html>

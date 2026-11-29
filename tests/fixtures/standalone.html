@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Banc de test — version standalone</title>
+</head>
+<body>
+<div id="a" style="width:600px"></div>
+<script src="/dist/honeycomb-grid.standalone.js"></script>
+<script>
+  window.grid = new window.HoneycombGrid('#a', { count: 12, ariaLabel: 'Grille standalone' });
+  window.exportsList = Object.keys(window.HoneycombGrid).sort();
+</script>
+</body>
+</html>

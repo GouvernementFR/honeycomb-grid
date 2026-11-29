@@ -1,0 +1,41 @@
+/*! honeycomb-grid | Licence Ouverte Etalab 2.0 (SPDX-License-Identifier: etalab-2.0)
+ * Généré par scripts/build.mjs depuis src/honeycomb-grid.css : ne pas modifier à la main. */
+/* honeycomb-grid.css — à charger si injectStyles: false (CSP sans nonce) */
+.hc-grid{display:block;overflow:visible;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+.hc-cell{cursor:pointer}
+.hc-grid .hc-cell:focus,.hc-grid .hc-cell:focus-visible{outline:none}
+.hc-inner{transform-box:fill-box;transform-origin:center;
+  transition:transform var(--hc-dur) ease,filter var(--hc-dur) ease,opacity var(--hc-dur) ease}
+.hc-hex{fill:var(--hc-fill);stroke:var(--hc-stroke,var(--hc-border));stroke-width:var(--hc-bw);stroke-linejoin:round;
+  transition:stroke-width var(--hc-dur) ease,fill var(--hc-dur) ease}
+.hc-label{fill:var(--hc-text);pointer-events:none}
+.hc-symbol{fill:none;stroke:var(--hc-text);stroke-width:.2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.hc-sr-only{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;
+  overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
+.hc-focus{fill:none;stroke:#0a76f6;stroke-width:2;display:none;pointer-events:none}
+.hc-cell:focus-visible .hc-focus{display:inline}
+.hc-grid.hc-has-active .hc-cell:not(.hc-active) .hc-hex{fill-opacity:var(--hc-dim)}
+.hc-cell.hc-active .hc-inner{transform:scale(var(--hc-scale));
+  filter:brightness(var(--hc-bright)) drop-shadow(0 3px 9px var(--hc-shadow))}
+.hc-cell.hc-active .hc-hex{stroke-width:var(--hc-bw-active)}
+.hc-grid.hc-hover-fill .hc-cell.hc-active .hc-hex{fill:var(--hc-fill-hover,var(--hc-fill))}
+.hc-tooltip{position:fixed;left:0;top:0;z-index:10000;box-sizing:border-box;
+  max-width:min(24rem,calc(100vw - 12px));padding:.5rem .75rem;
+  background:var(--background-overlap-grey,#fff);color:var(--text-default-grey,#3a3a3a);
+  border:1px solid var(--border-default-grey,#ddd);filter:drop-shadow(var(--overlap-shadow,0 2px 6px rgba(0,0,18,.16)));
+  font-size:.75rem;line-height:1.25rem;text-align:left;
+  opacity:0;visibility:hidden;transition:opacity .15s ease,visibility 0s linear .15s}
+.hc-tooltip.hc-show{opacity:1;visibility:visible;transition:opacity .15s ease}
+.hc-tooltip:not(.hc-show){pointer-events:none}
+.hc-tooltip :where(p,ul,ol){font-size:inherit;line-height:inherit}
+.hc-tooltip::after{content:"";position:absolute;left:var(--hc-tip-x,50%);width:.5rem;height:.5rem;
+  background:inherit;border:inherit;transform:translateX(-50%) rotate(45deg)}
+.hc-tooltip[data-side=top]::after{bottom:calc(-.25rem - 1px);border-top:0;border-left:0}
+.hc-tooltip[data-side=bottom]::after{top:calc(-.25rem - 1px);border-bottom:0;border-right:0}
+@media (prefers-reduced-motion: reduce){.hc-inner,.hc-hex,.hc-tooltip{transition:none}}
+@media (forced-colors: active){
+  .hc-hex{fill:Canvas;stroke:CanvasText;fill-opacity:1!important}
+  .hc-label{fill:CanvasText}.hc-symbol{stroke:CanvasText}
+  .hc-cell.hc-active .hc-hex{stroke:Highlight}
+  .hc-cell:focus-visible .hc-focus{stroke:Highlight}
+  .hc-tooltip{forced-color-adjust:auto;border-color:CanvasText}}

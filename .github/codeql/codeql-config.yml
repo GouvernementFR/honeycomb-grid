@@ -1,0 +1,10 @@
+name: Configuration CodeQL honeycomb-grid
+queries:
+  - uses: security-extended
+# sources uniquement : dist/ et docs/honeycomb-grid.standalone.js sont générés depuis src/
+paths:
+  - src
+  - docs
+  - scripts
+paths-ignore:
+  - docs/honeycomb-grid.standalone.js

@@ -1,0 +1,27 @@
+# Mises à jour des actions GitHub (épinglées par empreinte) et des outils de développement.
+# cooldown : une version n’est proposée qu’après 14 jours, le temps qu’une publication
+# malveillante soit détectée et retirée.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 14
+    groups:
+      actions:
+        patterns: ['*']
+
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 14
+    groups:
+      outils-de-dev:
+        patterns: ['*']
+    open-pull-requests-limit: 5
