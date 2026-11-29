@@ -5,13 +5,43 @@
 //   node scripts/build.mjs --check  vérifie que dist/ et docs/ sont à jour (code de sortie 1 sinon)
 //
 // Aucune dépendance : Node.js 18 ou plus suffit.
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+//
+// Sécurité : chaque fichier est lu, comparé et écrit par un même descripteur, ouvert sans suivre les
+// liens symboliques (O_NOFOLLOW). Une branche qui remplacerait un fichier de src/, dist/ ou docs/ par
+// un lien (vers ~/.bashrc, une clé SSH…) fait échouer la génération au lieu d'écraser ou de copier
+// un fichier hors du dépôt, et il n'y a pas de fenêtre entre vérification et écriture (CWE-367).
+import { openSync, readFileSync, writeSync, ftruncateSync, closeSync, mkdirSync, realpathSync, constants } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const ROOT = realpathSync(join(dirname(fileURLToPath(import.meta.url)), '..'));
 const CHECK = process.argv.includes('--check');
-const read = (p) => readFileSync(join(ROOT, p), 'utf8');
+const { O_RDONLY, O_RDWR, O_CREAT } = constants;
+const O_NOFOLLOW = constants.O_NOFOLLOW ?? 0; // absent sous Windows
+
+/** Ouvre un fichier du dépôt sans suivre de lien symbolique ; message clair sinon. */
+function openInRepo(rel, flags, mode) {
+  try {
+    return openSync(join(ROOT, rel), flags | O_NOFOLLOW, mode);
+  } catch (err) {
+    if (err.code === 'ELOOP') throw new Error(`${rel} est un lien symbolique : refusé (génération interrompue).`, { cause: err });
+    throw err;
+  }
+}
+
+/** Crée au besoin le dossier d'un fichier généré et vérifie qu'il est un vrai dossier du dépôt. */
+function ensureRepoDir(rel) {
+  const dir = join(ROOT, dirname(rel));
+  mkdirSync(dir, { recursive: true });
+  if (realpathSync(dir) !== dir) {
+    throw new Error(`${relative(ROOT, dir)}/ passe par un lien symbolique : refusé (génération interrompue).`);
+  }
+}
+
+const read = (rel) => {
+  const fd = openInRepo(rel, O_RDONLY);
+  try { return readFileSync(fd, 'utf8'); } finally { closeSync(fd); }
+};
 
 const GLOBAL = 'HoneycombGrid';
 const BANNER = (from) => `/*! honeycomb-grid | Licence Ouverte Etalab 2.0 (SPDX-License-Identifier: etalab-2.0)\n * Généré par scripts/build.mjs depuis ${from} : ne pas modifier à la main. */\n`;
@@ -71,12 +101,19 @@ outputs['docs/honeycomb-grid.css'] = outputs['dist/honeycomb-grid.css'];
 
 let stale = 0;
 for (const [path, content] of Object.entries(outputs)) {
-  const abs = join(ROOT, path);
-  const current = existsSync(abs) ? readFileSync(abs, 'utf8') : null;
-  if (current === content) continue;
-  if (CHECK) { console.error(`À régénérer : ${path}`); stale++; continue; }
-  mkdirSync(dirname(abs), { recursive: true });
-  writeFileSync(abs, content);
+  if (CHECK) {
+    let current = null;
+    try { current = read(path); } catch (err) { if (err.code !== 'ENOENT') throw err; }
+    if (current !== content) { console.error(`À régénérer : ${path}`); stale++; }
+    continue;
+  }
+  ensureRepoDir(path);
+  const fd = openInRepo(path, O_RDWR | O_CREAT, 0o644);
+  try {
+    if (readFileSync(fd, 'utf8') === content) continue;
+    ftruncateSync(fd, 0);
+    writeSync(fd, content, 0);
+  } finally { closeSync(fd); }
   console.log(`Écrit : ${path}`);
 }
 if (CHECK) {
