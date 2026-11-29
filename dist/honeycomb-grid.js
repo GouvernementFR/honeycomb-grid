@@ -39,7 +39,8 @@
  * Liens : chaque cellule est un vrai lien SVG <a> dès qu'elle a une URL
  * (cell.href ou option href: (cell, index) => url). Ctrl/Cmd-clic, clic molette,
  * « ouvrir dans un nouvel onglet » et appui long fonctionnent nativement.
- * Pour un routeur d'application : grid.on('open', (i, c, e) => { e.preventDefault(); router.push(...) }).
+ * Pour un routeur d'application : grid.on('open', (i, c, e) => { if (c.href) { e.preventDefault(); router.push(c.href); } })
+ * (c.href est le lien filtré, absent s'il a été refusé ; getCell(i).href, lui, est la donnée brute).
  *
  * Accessibilité (RGAA 4.1 / WCAG 2.1 AA) :
  *   - couleur jamais seule porteuse d'information : pictogramme par ton (✓ ✕ ! i –) et statut
@@ -60,11 +61,12 @@
  *   - URL filtrées (allowedProtocols, http: et https: par défaut, + liens relatifs) :
  *     javascript:, data:, vbscript:, blob:, file: refusés même s'ils sont autorisés par erreur ;
  *     allowedOrigins (['self'] par défaut) bloque les liens vers d'autres domaines (hameçonnage) ;
+ *     « self » est l'origine du document, jamais celle d'une balise <base> injectée ; chemins en « // » refusés ;
  *     rel="noopener noreferrer" sur les liens externes ou ouverts dans un autre onglet ;
  *   - couleurs filtrées (hex, rgb/hsl…, nom de couleur, var(--…)) : url(), expression… refusés ;
  *   - options limitées aux clés connues, données de cellule copiées sans prototype
  *     (insensibles à une pollution d'Object.prototype), nombres et textes bornés,
- *     maxCount pour éviter un gel du navigateur ;
+ *     maxCount (plafonné à 20 000) pour éviter un gel du navigateur ; filtres sans ReDoS ;
  *   - résistance au « DOM clobbering » : accès au document par les méthodes natives ;
  *   - un écouteur qui plante n'interrompt ni les autres écouteurs ni la synchronisation ;
  *   - CSP stricte : option cspNonce (ou HoneycombGrid.cspNonce), ou injectStyles: false
@@ -172,17 +174,20 @@ const HIGHLIGHT_DEFAULTS = {
 const COLOR_FN = /^(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(\s*[-+0-9.,%\s/a-z]*\)$/i;
 const COLOR_HEX = /^#[0-9a-f]{3,8}$/i;
 const COLOR_NAME = /^[a-z]{3,30}$/i;
-// eslint-disable-next-line security/detect-unsafe-regex -- quantificateurs bornés + entrée ≤ 200 car. (mesuré < 0,05 ms)
-const COLOR_VAR = /^var\(\s*--[a-z0-9_-]{1,80}\s*(?:,\s*([^()]{1,40}|(?:rgba?|hsla?)\([-+0-9.,%\s/]{1,60}\))\s*)?\)$/i;
+// Valeur de repli capturée en bloc puis validée récursivement (un seul niveau) : pas de quantificateurs
+// qui se chevauchent, donc pas de retour arrière exponentiel (ReDoS) ; linéaire en la taille (≤ 200)
+// eslint-disable-next-line security/detect-unsafe-regex -- faux positif : mesuré ≤ 3 µs sur entrées hostiles de 200 car. (tests/unit/pure.test.js)
+const COLOR_VAR = /^var\(\s*--[a-z0-9_-]{1,80}\s*(?:,([^]{1,120}))?\)$/i;
 
 /** Renvoie la couleur si elle est sûre (aucun url(), expression, ; { }), sinon null. */
-export function safeColor(value) {
+export function safeColor(value, _depth = 0) {
   if (value == null || value === '') return null;
-  const v = String(value).trim();
+  let v;
+  try { v = String(value).trim(); } catch { return null; } // objet sans prototype, toString hostile
   if (v.length > 200 || /[;{}<>\\]|url\s*\(|expression|image-set|attr\s*\(/i.test(v)) return null;
   if (COLOR_HEX.test(v) || COLOR_NAME.test(v) || COLOR_FN.test(v)) return v;
-  const m = COLOR_VAR.exec(v);
-  if (m) return !m[1] || safeColor(m[1].trim()) ? v : null;
+  const m = _depth === 0 ? COLOR_VAR.exec(v) : null; // var() imbriqué refusé
+  if (m) return m[1] === undefined || safeColor(m[1], 1) ? v : null;
   return null;
 }
 
@@ -197,6 +202,9 @@ const pageBase = () => {
   const b = Object.getOwnPropertyDescriptor(Node.prototype, 'baseURI').get.call(document);
   return typeof b === 'string' ? b : window.location.href;
 };
+// Origine du document : sert à « self » et à « externe ». Jamais celle de document.baseURI, qu'une
+// balise <base> injectée (HTML sans script) suffirait à détourner. window.location est infalsifiable.
+const selfOrigin = () => new URL(window.location.href).origin;
 const own = (obj, key) => (obj != null && (typeof key === 'string') && Object.prototype.hasOwnProperty.call(obj, key) ? obj[key] : undefined);
 
 /** Copie des propriétés propres d'une cellule dans un objet sans prototype. */
@@ -226,7 +234,7 @@ function normOrigins(list) {
     const t = toText(o, 300);
     if (t === 'self') return 'self';
     try { return new URL(t).origin; } catch { return null; }
-  }).filter(Boolean);
+  }).filter((o) => o && o !== 'null'); // origine opaque (mailto:, data:…) : elle autoriserait toutes les autres
 }
 
 /** Analyse un lien : { href, external } s'il est autorisé, sinon null. */
@@ -241,8 +249,12 @@ function checkHref(href, allowed, origins) {
       ? url.protocol === base.protocol
       : allowed.includes(url.protocol) && !BLOCKED_PROTOCOLS.includes(url.protocol);
     if (!protoOk) return null;
-    if (origins && !origins.some((o) => (o === 'self' ? url.origin === base.origin : o === url.origin))) return null;
-    return { href: raw, external: url.origin !== base.origin };
+    // chemin commençant par « // » (ex. /..//evil.example) : un routeur qui reprendrait le chemin
+    // tel quel en ferait une URL vers un autre domaine
+    if (url.pathname.startsWith('//')) return null;
+    const self = selfOrigin();
+    if (origins && !origins.some((o) => (o === 'self' ? url.origin === self : o === url.origin))) return null;
+    return { href: raw, external: url.origin !== self };
   } catch { return null; }
 }
 
@@ -259,6 +271,7 @@ const num = (v, def, min = -Infinity, max = Infinity) => {
   const n = typeof v === 'number' ? v : parseFloat(v);
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def;
 };
+const MAX_COUNT_LIMIT = 20000; // plafond absolu de maxCount (au-delà, rendu de plusieurs secondes)
 const warned = new Set();
 const MAX_WARNINGS = 50; // borne mémoire et console face à des données hostiles
 const warnOnce = (msg) => {
@@ -387,7 +400,7 @@ export class HoneycombGrid {
     window.addEventListener('scroll', this._onScroll, true);
     // Échap referme l'infobulle sans déplacer le pointeur ni le focus (WCAG 1.4.13)
     this._onEscape = (e) => {
-      if (e.key === 'Escape' && this._tip?.classList.contains('hc-show')) { this._hideTip(); this._tipDismissed = true; }
+      if (e.key === 'Escape' && this._tip?.classList.contains('hc-show')) this._hideTip();
     };
     docListen('keydown', this._onEscape);
     // wrapToContainer : recalcule les colonnes quand la largeur du conteneur change
@@ -404,7 +417,12 @@ export class HoneycombGrid {
       const fn = own(options, key);
       if (typeof fn === 'function') this.on(type, fn);
     }
-    this.setOptions(rest);
+    try {
+      this.setOptions(rest);
+    } catch (err) {
+      this.destroy(); // pas d'écouteurs globaux ni de SVG orphelins si les données font échouer le rendu
+      throw err;
+    }
   }
 
   get count() { return this.options.count; }
@@ -431,8 +449,8 @@ export class HoneycombGrid {
       this.options.highlight = hl;
     }
     if (Array.isArray(cells)) {
-      this._cells = cells.map(copyCell);
-      if (rest.count == null) this.options.count = cells.length;
+      this._cells = cells.slice(0, this._maxCount()).map(copyCell); // rien au-delà de maxCount n'est copié
+      if (own(rest, 'count') == null) this.options.count = cells.length;
     }
     this.render();
     return this;
@@ -443,7 +461,7 @@ export class HoneycombGrid {
 
   /** Remplace toutes les données de cellules sans changer leur nombre. */
   setCells(cells) {
-    this._cells = (Array.isArray(cells) ? cells : []).map(copyCell);
+    this._cells = (Array.isArray(cells) ? cells : []).slice(0, this._maxCount()).map(copyCell);
     this._nodes.forEach((_, i) => this._paint(i));
     return this;
   }
@@ -457,12 +475,17 @@ export class HoneycombGrid {
     return this;
   }
 
-  /** Copie des données d'une cellule (modifier la copie n'affecte pas la grille : utiliser setCell). */
+  /**
+   * Copie des données d'une cellule telles que fournies (modifier la copie n'affecte pas la grille :
+   * utiliser setCell). Attention : href y est brut, même s'il a été refusé ; les écouteurs et
+   * tooltipContent reçoivent, eux, le lien filtré (ou undefined).
+   */
   getCell(index) { return { ...((Number.isInteger(index) && this._cells[index]) || {}) }; }
 
   /** Donne le focus clavier à une cellule (ex. au retour d'une page de détail). */
   focus(index) {
-    const node = this._nodes[index];
+    const i = Number(index);
+    const node = Number.isInteger(i) ? this._nodes[i] : null; // ni '__proto__', ni 'length', ni 1.5
     if (node) node.g.focus();
     return this;
   }
@@ -515,7 +538,7 @@ export class HoneycombGrid {
   render() {
     const o = this.options;
     // bornage de toutes les valeurs numériques (entrées non fiables, NaN, valeurs extrêmes)
-    const maxCount = num(o.maxCount, 5000, 1, 100000);
+    const maxCount = this._maxCount();
     const wanted = Math.floor(num(o.count, 0, 0));
     if (wanted > maxCount) warnOnce(`${wanted} cellules demandées, limitées à maxCount = ${maxCount}.`);
     o.count = Math.min(wanted, maxCount);
@@ -621,6 +644,20 @@ export class HoneycombGrid {
 
   // ——— interne ———
 
+  /** maxCount borné : même une option hostile ne peut pas dépasser MAX_COUNT_LIMIT cellules. */
+  _maxCount() { return Math.floor(num(this.options.maxCount, 5000, 1, MAX_COUNT_LIMIT)); }
+
+  /**
+   * Copie d'une cellule pour le code de l'application (écouteurs, tooltipContent) : propriétés propres
+   * uniquement, et href remplacé par le lien réellement posé (filtré), ou undefined s'il a été refusé.
+   */
+  _publicCell(i) {
+    const c = { ...(this._cells[i] || {}) };
+    const href = this._nodes[i]?.g.getAttribute('href');
+    if (href == null) delete c.href; else c.href = href;
+    return c;
+  }
+
   /**
    * Nombre max de colonnes qui tiennent dans le conteneur, sinon null :
    * - responsive : sans réduire les cellules sous minCellWidth ;
@@ -667,7 +704,7 @@ export class HoneycombGrid {
     const node = this._nodes[i];
     if (!node) return;
     const o = this.options;
-    const c = this._cells[i] || {};
+    const c = this._cells[i] || Object.create(null); // cellule sans données : rien d'hérité d'Object.prototype
     const { fill, fillHover, text } = this._colors(c);
     const st = node.g.style;
     st.setProperty('--hc-fill', fill);
@@ -706,7 +743,8 @@ export class HoneycombGrid {
     // nom accessible : title, ou « libellé, statut » ; mention de la nouvelle fenêtre
     const status = toText(c.status, 100) ?? toText(own(o.toneLabels, c.tone), 100);
     let name = title ?? [label || `Cellule ${i + 1}`, status].filter(Boolean).join(', ');
-    if (href && o.linkTarget === '_blank') name += ' (nouvelle fenêtre)';
+    // les noms de cible sont insensibles à la casse : « _BLANK » ouvre aussi une nouvelle fenêtre
+    if (href && toText(o.linkTarget, 50)?.toLowerCase() === '_blank') name += ' (nouvelle fenêtre)';
     node.g.setAttribute('aria-label', name);
     if (href) {
       node.g.setAttribute('href', href);
@@ -854,7 +892,10 @@ export class HoneycombGrid {
   }
 
   _setActive(i, fromUser) {
-    if (i !== null && (i < 0 || i >= this.count)) i = null;
+    if (i !== null) {
+      i = Number(i); // highlight('__proto__'), highlight('length')… : ignorés
+      if (!Number.isInteger(i) || i < 0 || i >= this.count) i = null;
+    }
     if (i === this._active) { if (i !== null && fromUser) this._activeFromUser = true; return; }
     this._activeFromUser = fromUser;
     const prev = this._nodes[this._active];
@@ -863,7 +904,6 @@ export class HoneycombGrid {
     const node = i === null ? null : this._nodes[i];
     this.svg.classList.toggle('hc-has-active', !!node);
     // infobulle uniquement sur la grille survolée, jamais sur les grilles synchronisées
-    this._tipDismissed = false;
     if (node && fromUser && this.options.tooltip === true) this._showTip(i, node.g.getBoundingClientRect());
     else this._hideTip();
     if (node) {
@@ -876,14 +916,14 @@ export class HoneycombGrid {
 
   _showTip(i, rect) {
     const o = this.options;
-    const c = this.getCell(i);
+    const c = this._publicCell(i);
     let content;
     try {
-      content = typeof o.tooltipContent === 'function' ? o.tooltipContent({ ...c }, i) : undefined;
+      content = typeof o.tooltipContent === 'function' ? o.tooltipContent(c, i) : undefined;
     } catch (err) { console.error('HoneycombGrid : erreur dans tooltipContent', err); }
     content = typeof o.tooltipContent === 'function'
       ? content
-      : (c.tooltip ?? c.title ?? c.label);
+      : (own(c, 'tooltip') ?? own(c, 'title') ?? own(c, 'label')); // propriétés propres : pollution sans effet
     // seuls un texte ou un nœud DOM fourni par le code de l'application sont acceptés
     if (content == null || content === '') { this._hideTip(); return; }
     if (!this._tip) {
@@ -899,7 +939,7 @@ export class HoneycombGrid {
       (docQS('body') || docQS('html')).appendChild(this._tip);
     }
     const tip = this._tip;
-    tip.replaceChildren(content instanceof Node ? content : docCall('createTextNode', toText(content, 2000)));
+    tip.replaceChildren(content instanceof Node ? content : docCall('createTextNode', toText(content, 500)));
     // place l'infobulle au-dessus de la cellule agrandie (en dessous si pas la place)
     const grow = (rect.height * (o.highlight.scale - 1)) / 2;
     const top = rect.top - grow, bottom = rect.bottom + grow, cx = rect.left + rect.width / 2;
@@ -938,7 +978,7 @@ export class HoneycombGrid {
   }
 
   _emit(type, i, event) {
-    const cell = i === null ? null : this.getCell(i);
+    const cell = i === null ? null : this._publicCell(i); // href filtré, jamais le lien refusé
     // chaque écouteur est isolé : une erreur applicative ne bloque ni les autres ni la synchronisation
     for (const fn of this._listeners[type]) {
       try { fn(i, cell === null ? null : { ...cell }, event); } catch (err) { console.error(`HoneycombGrid : erreur dans un écouteur « ${type} »`, err); }

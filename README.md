@@ -49,7 +49,8 @@ proposées par Dependabot. Un test unitaire vérifie que ce tableau reste exact.
 1. Poussez le dépôt sur GitHub.
 2. **Settings → Pages → Build and deployment** : *Source* = **Deploy from a branch**,
    branche `main`, dossier **`/docs`**, puis **Save**.
-3. La démo est en ligne au bout d’une à deux minutes à l’adresse indiquée par GitHub.
+3. Cochez **Enforce HTTPS** sur la même page (connexion chiffrée obligatoire).
+4. La démo est en ligne au bout d’une à deux minutes à l’adresse indiquée par GitHub.
 
 La démo fonctionne dans un sous-chemin (`/honeycomb-grid/`) : tous les chemins sont relatifs et la
 fiche de détail utilise le hash (`#test-12`), sans route serveur. Le fichier `docs/.nojekyll`
@@ -234,6 +235,7 @@ make test-browser  # tests navigateur, tous les projets (ou PROJECT=chromium|fir
 | Niveau | Outil | Ce qui est vérifié |
 | --- | --- | --- |
 | Qualité | ESLint (`eslint.config.js`) | Erreurs courantes, règles de sécurité (`eslint-plugin-security`, `eslint-plugin-no-unsanitized`), aucun `innerHTML` ni `eval` |
+| Secrets | gitleaks (`make secrets`, job `secrets` de la CI) | Aucun secret (jeton, clé, mot de passe) dans tout l’historique Git ; bloquant : les tests navigateur ne démarrent pas sinon |
 | Sécurité | CodeQL (`.github/workflows/codeql.yml`) | Analyse de sécurité du code (`security-extended`), résultats dans l’onglet *Security* de GitHub |
 | Types | TypeScript (`tsconfig.json`) | `honeycomb-grid.d.ts`, le composant React et l’application React de test compilent en mode strict |
 | Distribution | `make check` | `dist/` et `docs/` correspondent à `src/` |
@@ -244,12 +246,18 @@ make test-browser  # tests navigateur, tous les projets (ou PROJECT=chromium|fir
 | Démo | Playwright + axe-core (`tests/browser/demo.spec.js`) | DSFR chargé (empreintes SRI valides), aucune erreur de console, de CSP ni de réponse HTTP, aucune erreur WCAG 2.2 AA détectée automatiquement (thèmes clair et sombre, infobulle affichée, fiche de détail), parcours avec retour par l’historique, pas de défilement horizontal sur mobile, ouverture en `file://` |
 
 La CI (`.github/workflows/ci.yml`) exécute ces contrôles à chaque push sur `main`, à chaque
-pull request et chaque lundi ; les tests navigateur ne démarrent qu’une fois la qualité et les
-tests unitaires validés. Ils tournent sous Chromium, Firefox, WebKit (moteur de Safari) et un
+pull request et chaque lundi ; les tests navigateur ne démarrent qu’une fois les secrets, la
+qualité et les tests unitaires validés. Pour qu’un échec bloque aussi la fusion, déclarez les jobs
+comme vérifications obligatoires (**Settings → Branches → Branch protection rules → Require status
+checks to pass**, au minimum « Secrets (gitleaks) »). gitleaks est téléchargé depuis ses
+publications officielles, en version figée et avec vérification de l’empreinte SHA-256 ; Dependabot
+ne le suit pas, sa mise à jour est manuelle (procédure en commentaire dans le workflow). Ils tournent sous Chromium, Firefox, WebKit (moteur de Safari) et un
 mobile tactile émulé. Dependabot propose chaque semaine la mise à jour des actions (épinglées
 par empreinte) et des outils de développement, avec un délai de 14 jours après chaque
-publication pour écarter une version malveillante. Le script d’installation d’`esbuild` est
-bloqué (`allowScripts`) : il n’est pas nécessaire.
+publication pour écarter une version malveillante. Aucun script d’installation de dépendance
+n’est exécuté : `npm ci --ignore-scripts` en CI, `allowScripts` en local (seul `esbuild` en
+déclare un, inutile). La CI vérifie aussi les signatures du registre npm (`npm audit signatures`)
+et échoue dès une vulnérabilité de gravité moyenne.
 
 Les tests de la démo chargent le DSFR depuis jsDelivr. Sans accès réseau, pointez
 `DSFR_LOCAL_DIST` vers le dossier `dist/` d’un paquet `@gouvfr/dsfr` de la même version :
@@ -265,20 +273,31 @@ des critères.
 
 - **Aucun script ni style en ligne** : `index.html` charge `honeycomb-grid.standalone.js`, `demo.js`,
   `demo.css` et `honeycomb-grid.css`.
-- **CSP en balise `<meta>`** (GitHub Pages ne permet pas d’envoyer d’en-têtes HTTP) : scripts et
-  styles limités au site et à jsDelivr, Trusted Types imposés, `object-src 'none'`, `base-uri 'self'`.
+- **CSP en balise `<meta>`** (GitHub Pages ne permet pas d’envoyer d’en-têtes HTTP) :
+  - scripts, styles, polices et images limités au site et au **chemin exact du DSFR** sur jsDelivr
+    (`https://cdn.jsdelivr.net/npm/@gouvfr/dsfr@1.15.4/dist/`) : jsDelivr sert n’importe quel paquet
+    npm ou dépôt GitHub, l’autoriser en entier rendrait la CSP contournable ;
+  - Trusted Types imposés, et aucune politique Trusted Types ne peut être créée (`trusted-types 'none'`) ;
+  - `object-src 'none'`, `base-uri 'none'`, `form-action 'none'`, `connect-src 'self'`.
 - **DSFR 1.15.4 depuis jsDelivr**, version figée et empreinte **SRI** : un fichier modifié sur le CDN
   serait refusé par le navigateur.
+- **Limites liées à GitHub Pages** : sans en-têtes HTTP, la page ne peut pas interdire son
+  intégration dans un cadre (`frame-ancestors`, `X-Frame-Options`) ni imposer `Referrer-Policy` ou
+  `Permissions-Policy` côté serveur. La démo n’effectuant aucune action sensible, le risque de
+  détournement de clic est jugé acceptable ; un hébergement qui envoie ces en-têtes reste préférable
+  pour un usage en production.
 
-Pour changer de version du DSFR, une commande met à jour `docs/index.html` et ce README, et
-recalcule les deux empreintes depuis jsDelivr (`curl` et `openssl` requis) :
+Pour changer de version du DSFR, une commande met à jour `docs/index.html` (balises, empreintes et
+CSP) et ce README. L’empreinte est calculée sur le paquet npm officiel, puis le script vérifie que
+jsDelivr sert exactement le même fichier : un CDN compromis au moment de la mise à jour ne peut pas
+faire figer un fichier malveillant (`npm`, `curl` et `openssl` requis) :
 
 ```sh
 make dsfr DSFR_VERSION=1.15.4
 ```
 
 Si la politique de votre organisation interdit les CDN, copiez `dist/` du paquet `@gouvfr/dsfr` dans
-`docs/vendor/dsfr/`, pointez les deux balises vers ces fichiers et retirez `https://cdn.jsdelivr.net`
+`docs/vendor/dsfr/`, pointez les deux balises vers ces fichiers et retirez le chemin jsDelivr
 de la CSP.
 
 ## Points d’attention

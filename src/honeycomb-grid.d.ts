@@ -21,7 +21,11 @@ export interface HoneycombCell<TData = unknown> {
   /** Statut ajouté au nom accessible (sinon dérivé du ton via toneLabels) */
   status?: string;
   tooltip?: string;
-  /** URL filtrée par allowedProtocols / allowedOrigins */
+  /**
+   * Lien de la cellule, filtré par allowedProtocols / allowedOrigins avant d'être posé.
+   * Les écouteurs et tooltipContent reçoivent le lien filtré (absent s'il a été refusé) ;
+   * getCell() rend la donnée brute : ne jamais naviguer vers getCell(i).href sans la filtrer.
+   */
   href?: string;
   symbol?: HoneycombSymbol;
   data?: TData;
@@ -69,6 +73,7 @@ export interface HoneycombOptions<TData = unknown> {
   allowedProtocols?: string[];
   /** 'self' et/ou origines complètes ; null = toutes */
   allowedOrigins?: string[] | null;
+  /** Nombre maximal de cellules (5000 par défaut, plafonné à 20 000) */
   maxCount?: number;
   cspNonce?: string | null;
   injectStyles?: boolean;
@@ -100,6 +105,7 @@ export declare class HoneycombGrid<TData = unknown> {
   setCount(n: number): this;
   setCells(cells: HoneycombCell<TData>[]): this;
   setCell(index: number, patch: Partial<HoneycombCell<TData>>): this;
+  /** Données brutes de la cellule (href non filtré) */
   getCell(index: number): HoneycombCell<TData>;
   focus(index: number): this;
   highlight(index: number | null): this;

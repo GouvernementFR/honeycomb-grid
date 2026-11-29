@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="fr">
+<head><meta charset="utf-8"><title>Banc de test — version standalone et DOM clobbering</title></head>
+<body>
+<!-- HTML sans script, admis par la plupart des assainisseurs : ne doit pas empêcher le chargement -->
+<form id="module"><input name="exports"></form>
+<a id="define"></a><a id="exports"></a>
+<div id="a" style="width:600px"></div>
+<script src="/dist/honeycomb-grid.standalone.js"></script>
+<script>
+  window.loaded = typeof window.HoneycombGrid;
+  if (window.loaded === 'function') new window.HoneycombGrid('#a', { count: 3 });
+</script>
+</body>
+</html>

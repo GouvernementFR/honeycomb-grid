@@ -561,6 +561,114 @@ test.describe('sécurité', () => {
   });
 });
 
+test.describe('sécurité : constats de l’audit', () => {
+  test('écouteurs et tooltipContent reçoivent le lien filtré, jamais le lien refusé', async ({ page }) => {
+    await setup(page);
+    const r = await page.evaluate(() => {
+      const seen = [];
+      const g = new window.lib.HoneycombGrid('#a', {
+        cells: [{ label: 1, href: 'javascript:alert(1)' }, { label: 2, href: 'https://evil.example/phish' }, { label: 3, href: '/ok' }],
+        tooltipContent: (c, i) => { seen.push(['tip', i, c.href ?? null]); return 'x'; },
+      });
+      g.on('open', (i, c) => seen.push(['open', i, c.href ?? null]));
+      for (const i of [0, 1, 2]) { g.focus(i); document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); }
+      return { seen, raw: g.getCell(0).href };
+    });
+    expect(r.seen.filter(([t]) => t === 'open')).toEqual([['open', 0, null], ['open', 1, null], ['open', 2, '/ok']]);
+    expect(r.seen.filter(([t]) => t === 'tip').map(([, , h]) => h)).toEqual([null, null, '/ok']);
+    expect(r.raw).toBe('javascript:alert(1)'); // getCell rend la donnée brute (documenté)
+  });
+
+  test('une balise <base> injectée ne fait pas passer un autre domaine pour « self »', async ({ page }) => {
+    await setup(page);
+    const r = await page.evaluate(() => {
+      const base = document.createElement('base'); base.href = 'https://evil.example/'; document.body.append(base);
+      new window.lib.HoneycombGrid('#a', { cells: [{ label: 1, href: 'https://evil.example/phish' }, { label: 2, href: '/login' }] });
+      return [...document.querySelectorAll('#a .hc-cell')].map((n) => n.getAttribute('href'));
+    });
+    expect(r).toEqual([null, null]);
+  });
+
+  test('chemins en « // » et origines opaques refusés', async ({ page }) => {
+    await setup(page);
+    const r = await page.evaluate(() => {
+      const { safeHref } = window.lib;
+      return [
+        safeHref('/..//evil.example', undefined, ['self']), safeHref('%2e%2e/%2e%2e//evil.example', undefined, ['self']),
+        safeHref('https://autre.exemple/', undefined, ['mailto:x']), safeHref('/ok', undefined, ['self']),
+      ];
+    });
+    expect(r).toEqual([null, null, null, '/ok']);
+  });
+
+  test('pollution d’Object.prototype : ni infobulle, ni nom, ni lien hérités', async ({ page }) => {
+    await setup(page);
+    const r = await page.evaluate(() => {
+      const P = Object.prototype;
+      Object.assign(P, { tooltip: 'POLLUÉ', title: 'POLLUÉ', label: 'POLLUÉ', href: '/detourne', count: 99 });
+      try {
+        const g = new window.lib.HoneycombGrid('#a', { count: 3, cells: [{ label: 1 }] });
+        g.focus(0);
+        const cells = [...document.querySelectorAll('#a .hc-cell')];
+        return {
+          count: cells.length,
+          tip: document.querySelector('.hc-tooltip.hc-show')?.textContent ?? null,
+          names: cells.map((n) => n.getAttribute('aria-label')).sort(),
+          hrefs: cells.map((n) => n.getAttribute('href')),
+        };
+      } finally { for (const k of ['tooltip', 'title', 'label', 'href', 'count']) delete P[k]; }
+    });
+    expect(r).toEqual({ count: 3, tip: '1', names: ['1', 'Cellule 2', 'Cellule 3'], hrefs: [null, null, null] });
+  });
+
+  test('constructeur en échec : aucun SVG ni écouteur global orphelin', async ({ page }) => {
+    await setup(page);
+    const r = await page.evaluate(() => {
+      let error = null;
+      try { new window.lib.HoneycombGrid('#a', { cells: [{ get label() { throw new Error('hostile'); } }] }); } catch (e) { error = e.message; }
+      return { error, svgs: document.querySelectorAll('svg.hc-grid').length, hints: document.querySelectorAll('.hc-sr-only').length };
+    });
+    expect(r).toEqual({ error: 'hostile', svgs: 0, hints: 0 });
+  });
+
+  test('focus() et highlight() ignorent les index non entiers ou hostiles', async ({ page }) => {
+    await setup(page, { a: { count: 5 } });
+    const r = await page.evaluate(() => {
+      const errors = [];
+      for (const v of ['__proto__', 'constructor', 'length', 1.5, NaN, -1, 99, {}]) {
+        try { grids.a.focus(v); grids.a.highlight(v); } catch (e) { errors.push(`${String(v)} : ${e.message}`); }
+      }
+      grids.a.highlight('2');
+      return { errors, active: grids.a.activeIndex };
+    });
+    expect(r).toEqual({ errors: [], active: 2 });
+  });
+
+  test('maxCount plafonné à 20 000, même par une option hostile', async ({ page }) => {
+    const { warnings } = await setup(page, { a: { count: 30000, maxCount: 1e9, responsive: false, tooltip: false } });
+    await expect(page.locator('#a .hc-cell')).toHaveCount(20000);
+    expect(warnings.join('\n')).toContain('maxCount = 20000');
+  });
+
+  test('« _BLANK » est annoncé comme une nouvelle fenêtre', async ({ page }) => {
+    await setup(page, { a: { cells: [{ label: 1, href: '/t' }], linkTarget: '_BLANK' } });
+    await expect(cell(page, 'a', 0)).toHaveAttribute('aria-label', '1 (nouvelle fenêtre)');
+    await expect(cell(page, 'a', 0)).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+
+  test('infobulle texte limitée à 500 caractères', async ({ page }) => {
+    await setup(page, { a: { cells: [{ label: 1, tooltip: 'x'.repeat(5000) }] } });
+    await page.evaluate(() => grids.a.focus(0));
+    expect((await page.locator('.hc-tooltip.hc-show').textContent()).length).toBe(500);
+  });
+
+  test('version standalone : un DOM « clobberé » n’empêche pas le chargement', async ({ page }) => {
+    await page.goto('/tests/fixtures/standalone-clobber.html');
+    expect(await page.evaluate(() => window.loaded)).toBe('function');
+    await expect(page.locator('#a .hc-cell')).toHaveCount(3);
+  });
+});
+
 test.describe('CSP', () => {
   test('une seule feuille de style injectée, avec le nonce fourni', async ({ page }) => {
     await setup(page, { a: { count: 3, cspNonce: 'n0nce' }, b: { count: 3 } });

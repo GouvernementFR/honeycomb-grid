@@ -4,8 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="format-detection" content="telephone=no">
-<!-- CSP en balise meta : GitHub Pages ne permet pas d'envoyer d'en-têtes HTTP -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' https://cdn.jsdelivr.net; font-src https://cdn.jsdelivr.net; img-src 'self' data: https://cdn.jsdelivr.net; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; require-trusted-types-for 'script'">
+<!-- CSP en balise meta : GitHub Pages ne permet pas d'envoyer d'en-têtes HTTP.
+     jsDelivr est limité au chemin exact du DSFR (jsDelivr sert n'importe quel paquet npm ou dépôt GitHub).
+     trusted-types 'none' : aucune politique Trusted Types ne peut être créée (ni le DSFR ni la librairie n'en ont besoin). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@gouvfr/dsfr@1.15.4/dist/; style-src 'self' https://cdn.jsdelivr.net/npm/@gouvfr/dsfr@1.15.4/dist/; font-src https://cdn.jsdelivr.net/npm/@gouvfr/dsfr@1.15.4/dist/; img-src 'self' data: https://cdn.jsdelivr.net/npm/@gouvfr/dsfr@1.15.4/dist/; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Nid d’abeille (Honeycomb grid) — Démonstration</title>
 <meta name="description" content="Démonstration du graphique Nid d’abeille (honeycomb-grid) : grille d’alvéoles hexagonales accessible, aux couleurs du DSFR.">

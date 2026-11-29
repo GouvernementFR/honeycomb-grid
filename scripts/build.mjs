@@ -41,7 +41,10 @@ function standalone(esm) {
  */
 (function (root, factory) {
   'use strict';
-  if (typeof module === 'object' && module.exports) module.exports = factory();
+  // objets ordinaires uniquement : <form id="module"><input name="exports"> (DOM clobbering) ne doit pas
+  // détourner le chargement vers une branche CommonJS qui échoue
+  var isPlain = function (o) { return Object.prototype.toString.call(o) === '[object Object]'; };
+  if (typeof module === 'object' && isPlain(module) && isPlain(module.exports)) module.exports = factory();
   else root.${GLOBAL} = factory();
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
 'use strict';

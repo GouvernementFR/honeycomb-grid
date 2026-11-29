@@ -59,6 +59,30 @@ test('se charge sans erreur ni violation de la CSP', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('CSP : jsDelivr limité au DSFR, aucune politique Trusted Types ne peut être créée', async ({ page }) => {
+  await open(page);
+  const r = await page.evaluate(async () => {
+    const blocked = [];
+    document.addEventListener('securitypolicyviolation', (e) => blocked.push(e.effectiveDirective));
+    const other = 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/';
+    const link = document.createElement('link'); link.rel = 'stylesheet'; link.href = `${other}css/bootstrap.min.css`;
+    const img = document.createElement('img'); img.src = `${other}../README.md`;
+    document.head.append(link); document.body.append(img);
+    let policy = 'créée';
+    try { window.trustedTypes?.createPolicy('attaque', { createScriptURL: (u) => u }); } catch { policy = 'refusée'; }
+    let script = 'acceptée';
+    try { const sc = document.createElement('script'); sc.src = `${other}js/bootstrap.min.js`; } catch { script = 'refusée'; }
+    await new Promise((ok) => setTimeout(ok, 500));
+    return { blocked: [...new Set(blocked)].sort(), policy, script, hasTT: !!window.trustedTypes };
+  });
+  expect(r.blocked).toContain('img-src');
+  expect(r.blocked).toContain('style-src-elem');
+  if (r.hasTT) { // navigateurs qui appliquent Trusted Types
+    expect([r.policy, r.script]).toEqual(['refusée', 'refusée']);
+    expect(r.blocked).toEqual(expect.arrayContaining(['trusted-types', 'require-trusted-types-for']));
+  }
+});
+
 test('DSFR chargé (empreintes SRI valides) : JavaScript et police Marianne', async ({ page }) => {
   await open(page);
   await expect.poll(() => page.evaluate(() => typeof window.dsfr)).toBe('function');

@@ -64,7 +64,7 @@ describe('safeColor', () => {
   const refused = [
     '', null, undefined, 'url(https://evil.example/x.png)', 'URL (x)', 'expression(alert(1))', 'red; background:url(x)',
     '#ff', '#gggggg', 'rgb(0,0,0) }', '<script>', 'var(--x, url(y))', 'var(--x, expression(1))', 'image-set("a.png" 1x)',
-    'attr(data-x)', 'a\\62 c', 'var(x)', 'x'.repeat(201), 'calc(1px + 2px)',
+    'attr(data-x)', 'a\\62 c', 'var(x)', 'x'.repeat(201), 'calc(1px + 2px)', Object.create(null),
   ];
   for (const v of accepted) test(`accepte ${JSON.stringify(v)}`, () => assert.equal(safeColor(v), String(v).trim()));
   for (const v of refused) test(`refuse ${JSON.stringify(v)?.slice(0, 40)}`, () => assert.equal(safeColor(v), null));
@@ -72,14 +72,24 @@ describe('safeColor', () => {
   test('une valeur non textuelle ne lève pas d’exception', () => {
     assert.equal(safeColor({ toString: () => 'url(x)' }), null);
     assert.equal(safeColor(42), null);
+    assert.equal(safeColor({ toString() { throw new Error('hostile'); } }), null);
   });
 
-  test('temps de réponse borné face à une entrée hostile (ReDoS)', () => {
-    const hostile = `var(--${'a'.repeat(80)}, ${'('.repeat(50)}`;
-    const start = performance.now();
-    for (let i = 0; i < 1000; i++) safeColor(hostile);
-    assert.ok(performance.now() - start < 200);
-  });
+  // entrées construites pour provoquer des retours arrière en cascade (ReDoS) : 5000 cellules × 3
+  // couleurs doivent rester très en dessous de la seconde (constat d'audit : 8 s avant correction)
+  const hostile = [
+    `var(--a,${' '.repeat(190)}!`, `var(--${'a'.repeat(80)},${'('.repeat(110)}`, `var(--a,${'x'.repeat(120)}!`,
+    `var(${' '.repeat(190)}--a`, `var(--a${' '.repeat(180)},x`, `var(--a, rgba(${'1,'.repeat(60)}`, `rgb(${'1 '.repeat(98)}`,
+  ];
+  for (const h of hostile) {
+    test(`temps de réponse borné (ReDoS) : ${JSON.stringify(h.slice(0, 24))}…`, () => {
+      const start = performance.now();
+      for (let i = 0; i < 15000; i++) safeColor(h);
+      assert.ok(performance.now() - start < 500, `${(performance.now() - start).toFixed(0)} ms pour 15 000 appels`);
+    });
+  }
+
+  test('var() imbriqué refusé', () => assert.equal(safeColor('var(--x, var(--y))'), null));
 });
 
 describe('dsfrTone', () => {
